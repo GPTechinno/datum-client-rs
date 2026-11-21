@@ -1,0 +1,35 @@
+[package]
+name = "datum-client"
+version = "0.1.0"
+authors = ["Georges Palauqui <g.palauqui@gptechinno.com>"]
+edition = "2024"
+rust-version = "1.85"
+description = "no_std client of the DATUM protocol, the encrypted link between a DATUM gateway and its pool"
+repository = "https://github.com/GPTechinno/datum-client-rs"
+license = "MIT"
+keywords = ["bitcoin", "mining", "datum", "no-std", "embedded"]
+categories = ["embedded", "no-std", "cryptography::cryptocurrencies", "network-programming"]
+
+[dependencies]
+bitcoin_hashes = { version = "1.2", default-features = false }
+blake2 = { version = "0.10.6", default-features = false }
+defmt = { version = "1", optional = true }
+ed25519-dalek = { version = "2.1.1", default-features = false, features = ["fast", "zeroize"] }
+embedded-io-async = "0.7"
+heapless = { version = "0.9", default-features = false }
+log = { version = "0.4", optional = true }
+poly1305 = "0.8"
+rand_core = "0.6"
+salsa20 = { version = "0.10.2", default-features = false }
+siphasher = { version = "1.0", default-features = false }
+x25519-dalek = { version = "2.0.1", default-features = false, features = ["precomputed-tables", "static_secrets", "zeroize"] }
+
+[dev-dependencies]
+embedded-bitcoin-rpc = "0.1"
+embassy-futures = "0.1"
+hex-literal = "1.0"
+rand = "0.8"
+
+[features]
+defmt = ["dep:defmt", "embedded-io-async/defmt", "heapless/defmt"]
+log = ["dep:log"]
