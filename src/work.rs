@@ -28,6 +28,9 @@ const COINBASE_START: [u8; 41] = {
 const MAX_TAG_SPACE: usize = 86;
 /// The scriptsig takes the extranonce push (15 bytes) up to this length.
 const MAX_INPUT_FOR_EXTRANONCE: usize = 85;
+/// The script opcodes pushing the numbers 0 and 1 (`OP_2` to `OP_16` follow `OP_1`).
+const OP_0: u8 = 0x00;
+const OP_1: u8 = 0x51;
 /// The `OP_RETURN` output carrying the extranonce: value 0, a 16-byte script `OP_RETURN PUSH14`.
 const EXTRANONCE_OUTPUT: [u8; 11] = [0, 0, 0, 0, 0, 0, 0, 0, 0x10, 0x6a, 0x0e];
 /// What variant 3 keeps outside the payout outputs, beyond the pool script and the scriptsig.
@@ -110,21 +113,28 @@ fn output(w: &mut Writer, value: u64, script: &[u8]) -> Option<()> {
 /// The scriptsig before the extranonce, and where its difficulty exponent is.
 pub fn coinbase_input(spec: &CoinbaseSpec) -> Option<(Vec<u8, 128>, usize)> {
     let mut s: Vec<u8, 128> = Vec::new();
-    // BIP 34 height: a push of its minimal little-endian bytes, with a sign byte if needed
-    let mut h = u64::from(spec.height);
-    let mut bytes: Vec<u8, 9> = Vec::new();
-    loop {
-        bytes.push(h as u8).ok()?;
-        h >>= 8;
-        if h == 0 {
-            break;
+    // BIP 34 height, minimally encoded as the rule checks it: 0 as `OP_0`, 1 to 16 as `OP_1` to
+    // `OP_16`, larger ones as a push of their little-endian bytes, with a sign byte if needed
+    match spec.height {
+        0 => s.push(OP_0).ok()?,
+        h @ 1..=16 => s.push(OP_1 - 1 + h as u8).ok()?,
+        h => {
+            let mut h = u64::from(h);
+            let mut bytes: Vec<u8, 9> = Vec::new();
+            loop {
+                bytes.push(h as u8).ok()?;
+                h >>= 8;
+                if h == 0 {
+                    break;
+                }
+            }
+            if bytes.last().is_some_and(|&b| b >= 0x80) {
+                bytes.push(0).ok()?;
+            }
+            s.push(bytes.len() as u8).ok()?;
+            s.extend_from_slice(&bytes).ok()?;
         }
     }
-    if bytes.last().is_some_and(|&b| b >= 0x80) {
-        bytes.push(0).ok()?;
-    }
-    s.push(bytes.len() as u8).ok()?;
-    s.extend_from_slice(&bytes).ok()?;
     // tags: pool tag, 0x0F, miner tag, 0x00
     let primary = &spec.pool_tag[..spec.pool_tag.len().min(MAX_TAG_SPACE - 1)];
     let room = MAX_TAG_SPACE - primary.len() - 1;
@@ -433,6 +443,20 @@ mod tests {
         assert_eq!(&coinbase_input(&sp).unwrap().0[..3], &[2, 0x80, 0]);
         sp.pool_tag = b"";
         assert_eq!(&coinbase_input(&sp).unwrap().0[3..5], &[0x01, 0x00]);
+        // the heights an opcode pushes
+        for (height, first) in [
+            (0, &[0x00][..]),
+            (1, &[0x51]),
+            (16, &[0x60]),
+            (17, &[1, 17]),
+        ] {
+            sp.height = height;
+            assert_eq!(
+                &coinbase_input(&sp).unwrap().0[..first.len()],
+                first,
+                "{height}"
+            );
+        }
     }
 
     #[test]
